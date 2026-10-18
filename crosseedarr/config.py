@@ -129,75 +129,96 @@ def expand_env(obj: Any) -> Any:
     return _expand(obj)
 
 
-def load_config(path: str) -> dict:
+def load_config(path: str, *, validate: bool = True) -> dict:
     with open(path, "r", encoding="utf-8") as fh:
         raw = yaml.safe_load(fh) or {}
     cfg = _expand(raw)
-    _validate(cfg)
+    if validate:
+        _validate(cfg)
     return cfg
 
 
-def _validate(cfg: dict) -> None:
+def config_warnings(cfg: dict) -> list[str]:
+    """Повертає список проблем конфігу (порожній — конфіг повний).
+
+    Веб-UI використовує це, щоб показати, чого бракує, замість відмови стартувати:
+    інтерфейс має піднятися, щоб користувач міг дозаповнити налаштування.
+    """
+    problems: list[str] = []
     dc = cfg.get("download_client") or {}
     dc_type = (dc.get("type") or "").lower()
     if not dc_type:
         if not cfg.get("qbittorrent", {}).get("url"):
-            raise ValueError("config: qbittorrent.url обов'язковий")
+            problems.append("config: qbittorrent.url обов'язковий")
     elif dc_type == "qbittorrent":
         if not dc.get("url") and not cfg.get("qbittorrent", {}).get("url"):
-            raise ValueError("config: download_client.url (qbittorrent) обов'язковий")
+            problems.append("config: download_client.url (qbittorrent) обов'язковий")
     elif dc_type == "blackhole":
         if not dc.get("torrent_folder"):
-            raise ValueError("config: download_client.torrent_folder обов'язковий для типу 'blackhole'")
+            problems.append(
+                "config: download_client.torrent_folder обов'язковий для типу 'blackhole'"
+            )
     elif dc_type in ("freebox", "freeboxdownload"):
         if not dc.get("app_id") or not dc.get("app_token"):
-            raise ValueError(
+            problems.append(
                 "config: download_client.app_id і app_token обов'язкові для типу 'freebox'"
             )
     else:
         if not dc.get("host"):
-            raise ValueError(f"config: download_client.host обов'язковий для типу '{dc_type}'")
+            problems.append(f"config: download_client.host обов'язковий для типу '{dc_type}'")
+
     if not cfg.get("prowlarr", {}).get("url"):
-        raise ValueError("config: prowlarr.url обов'язковий")
+        problems.append("config: prowlarr.url обов'язковий")
     if not cfg.get("prowlarr", {}).get("api_key"):
-        raise ValueError("config: prowlarr.api_key обов'язковий")
+        problems.append("config: prowlarr.api_key обов'язковий")
 
     rules = cfg.get("rules")
     if not isinstance(rules, list) or not rules:
-        raise ValueError("config: потрібен непорожній список rules (напрямків)")
-    seen_ids: set[str] = set()
-    for i, rule in enumerate(rules, 1):
-        if not isinstance(rule, dict):
-            raise ValueError(f"config: rules[{i}] має бути об'єктом")
-        rid = rule.get("id")
-        if not rid:
-            raise ValueError(f"config: rules[{i}].id обов'язковий")
-        if rid in seen_ids:
-            raise ValueError(f"config: дубль id правила '{rid}'")
-        seen_ids.add(rid)
-        if not rule.get("enabled", True):
-            continue
-        label = rule.get("name") or rid
-        if not rule.get("source_tracker_host") and not rule.get("source_category"):
-            raise ValueError(
-                f"config: правило '{label}': потрібен source_tracker_host або source_category"
-            )
-        if not rule.get("target_indexer_ids"):
-            raise ValueError(
-                f"config: правило '{label}': потрібен непорожній target_indexer_ids"
-            )
+        problems.append("config: потрібен непорожній список rules (напрямків)")
+    else:
+        seen_ids: set[str] = set()
+        for i, rule in enumerate(rules, 1):
+            if not isinstance(rule, dict):
+                problems.append(f"config: rules[{i}] має бути об'єктом")
+                continue
+            rid = rule.get("id")
+            if not rid:
+                problems.append(f"config: rules[{i}].id обов'язковий")
+                continue
+            if rid in seen_ids:
+                problems.append(f"config: дубль id правила '{rid}'")
+            seen_ids.add(rid)
+            if not rule.get("enabled", True):
+                continue
+            label = rule.get("name") or rid
+            if not rule.get("source_tracker_host") and not rule.get("source_category"):
+                problems.append(
+                    f"config: правило '{label}': потрібен source_tracker_host або source_category"
+                )
+            if not rule.get("target_indexer_ids"):
+                problems.append(
+                    f"config: правило '{label}': потрібен непорожній target_indexer_ids"
+                )
 
     interval = (cfg.get("runtime") or {}).get("auto_sync_interval_hours")
     if interval is not None:
         try:
             interval_i = int(interval)
         except (TypeError, ValueError):
-            raise ValueError("config: runtime.auto_sync_interval_hours має бути цілим числом")
-        if interval_i < AUTO_SYNC_MIN_INTERVAL_HOURS:
-            raise ValueError(
-                f"config: runtime.auto_sync_interval_hours має бути >= "
-                f"{AUTO_SYNC_MIN_INTERVAL_HOURS} год"
-            )
+            problems.append("config: runtime.auto_sync_interval_hours має бути цілим числом")
+        else:
+            if interval_i < AUTO_SYNC_MIN_INTERVAL_HOURS:
+                problems.append(
+                    f"config: runtime.auto_sync_interval_hours має бути >= "
+                    f"{AUTO_SYNC_MIN_INTERVAL_HOURS} год"
+                )
+    return problems
+
+
+def _validate(cfg: dict) -> None:
+    problems = config_warnings(cfg)
+    if problems:
+        raise ValueError(problems[0])
 
 
 def _ruamel():
@@ -301,8 +322,9 @@ def save_config(path: str, updates: dict) -> dict:
     if "rules" in updates and isinstance(updates["rules"], list):
         data["rules"] = normalize_rules(updates["rules"])
 
-    # Валідація після застосування (з підстановкою env).
-    _validate(expand_env(_to_plain(data)))
+    # Навмисно не валидуємо повноту тут: веб-UI має дозволяти зберігати
+    # налаштування покроково. Проблеми конфігу повертає `config_warnings`,
+    # а повний прогін (`load_config(validate=True)`) все одно їх відхилить.
 
     with open(path, "w", encoding="utf-8") as fh:
         y.dump(data, fh)

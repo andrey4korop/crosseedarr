@@ -46,6 +46,15 @@
   <div class="tab-content">
     <!-- ============ ОГЛЯД ============ -->
     <div class="tab-pane fade show active" id="tab-dashboard">
+    <div class="tab-pane fade show active" id="tab-dashboard">
+      <div class="alert alert-warning d-flex align-items-start gap-2" id="config-warnings" hidden>
+        <i class="bi bi-exclamation-triangle-fill mt-1"></i>
+        <div>
+          <div data-i18n="dash.configWarn.title">Конфіг неповний — завершіть налаштування:</div>
+          <ul class="mb-1" id="config-warnings-list"></ul>
+          <a href="#/settings/download_client" data-i18n="dash.configWarn.link">Перейти до налаштувань</a>
+        </div>
+      </div>
       <div class="row g-3 mb-3" id="summary-cards"></div>
       <div class="row g-3">
         <div class="col-lg-8">

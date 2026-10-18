@@ -35,7 +35,14 @@ def main(argv: list[str] | None = None) -> int:
         return web_main(argv[1:])
 
     args = parse_args(argv)
-    cfg = load_config(args.config)
+    try:
+        cfg = load_config(args.config)
+    except FileNotFoundError:
+        print(f"Файл конфігу не знайдено: {args.config}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"Помилка конфігу: {exc}", file=sys.stderr)
+        return 2
     logger = setup_logger(cfg.get("runtime", {}).get("log_file"))
     dry_run = args.dry_run or bool(cfg.get("runtime", {}).get("dry_run"))
 

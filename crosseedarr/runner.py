@@ -170,7 +170,9 @@ class AutoSync:
             self._run_tick()
 
     def _run_tick(self) -> None:
-        cfg = load_config(self.config_path)
+        # Читаємо без перевірки повноти: планувальнику достатньо runtime-полів,
+        # а неповний конфіг не має ламати збереження налаштувань із веб-UI.
+        cfg = load_config(self.config_path, validate=False)
         runtime = cfg.get("runtime") or {}
         enabled = bool(runtime.get("auto_sync"))
         hours = runtime.get("auto_sync_interval_hours")

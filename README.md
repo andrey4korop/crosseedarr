@@ -121,6 +121,53 @@ python -m crosseedarr web --config config.yaml
 результат показується по завершенню. Авторизація — опційна HTTP Basic
 (`web.username` / `web.password`); якщо не задані, доступ відкритий (у лог пишеться попередження).
 
+## Docker
+
+Збірка образу:
+
+```bash
+docker build -t crosseedarr .
+```
+
+Запуск через `docker compose` (рекомендовано):
+
+```bash
+mkdir -p data
+cp config.example.yaml data/config.yaml
+# відредагуйте data/config.yaml або задайте QBIT_PASSWORD / PROWLARR_API_KEY у .env
+docker compose up -d --build
+# UI: http://localhost:8085
+```
+
+`data/` монтується у `/data` — робочу теку контейнера (`config.yaml`, база стану, логи);
+конфіг передається як `--config /data/config.yaml`.
+
+Запуск без compose:
+
+```bash
+docker run -d --name crosseedarr --restart unless-stopped \
+  -p 8085:8085 \
+  -v "$PWD/data:/data" \
+  -e PROWLARR_API_KEY=... -e QBIT_PASSWORD=... \
+  crosseedarr web --config /data/config.yaml
+```
+
+CLI-синхронізація (разовий прогін):
+
+```bash
+docker run --rm -v "$PWD/data:/data" -e PROWLARR_API_KEY=... \
+  crosseedarr --config /data/config.yaml
+```
+
+Примітки:
+
+- Контейнер працює від непривілейованого користувача `app` (uid 1000); теку `data/`
+  створюйте з правами цього uid (типово збігається з користувачем хоста).
+- Щоб дістатися до сервісів на хості (qBittorrent, Prowlarr, торрент-клієнт), вказуйте
+  `host.docker.internal` у `config.yaml` (у `docker-compose.yml` уже додано `extra_hosts`).
+- `config.yaml` містить секрети — передавайте їх через змінні середовища (`${VAR}` у конфізі),
+  а не в репозиторії.
+
 ## Торрент-клієнти
 
 Джерелом істини для торрентів-джерел та куди додається крос-сід є один активний клієнт,
@@ -243,6 +290,9 @@ crosseedarr/
 │   └── web/                 # Flask API + статичний UI (index.html, app.js, i18n.js)
 ├── tests/                   # unittest-набір
 ├── config.example.yaml      # шаблон конфігу
+├── Dockerfile               # образ (python:3.12-slim)
+├── docker-compose.yml       # запуск веб-UI з томом ./data
+├── .dockerignore
 ├── requirements.txt
 └── README.md
 ```
@@ -257,6 +307,7 @@ config.yaml     # локальний конфіг із секретами
 .env
 *.db            # база стану
 *.log           # логи
+data/           # дані контейнера (Docker)
 __pycache__/    # байткод Python
 ```
 

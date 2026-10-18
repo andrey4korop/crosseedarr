@@ -11,13 +11,26 @@ from flask import Flask, jsonify, request, render_template, Response
 
 from . import core
 from .client_factory import create_client
-from .config import editable_view, load_config, load_raw, mask_secrets, save_config
+from .config import (
+    config_warnings,
+    editable_view,
+    load_config,
+    load_raw,
+    mask_secrets,
+    save_config,
+)
 from .logger import recent_logs, setup_logger
 from .prowlarr import Prowlarr, ProwlarrError, core_query
 from .runner import AutoSync, JobManager, RunManager
 from .state import State
 
 CLIENT_TTL = 300.0
+
+
+def load_config_lax(path: str) -> dict:
+    """Читає конфіг без перевірки повноти — щоб веб-UI стартував і дозволяв
+    дозаповнити налаштування замість помилки."""
+    return load_config(path, validate=False)
 
 _STATE_LABELS = {
     "uploading": "роздається",
@@ -83,7 +96,7 @@ class ClientProvider:
         )
 
     def get(self) -> tuple[object, Prowlarr]:
-        cfg = load_config(self.config_path)
+        cfg = load_config_lax(self.config_path)
         sig = self._signature(cfg)
         with self._lock:
             fresh = self._client is not None and sig == self._sig and (time.time() - self._built_at) < CLIENT_TTL
@@ -111,10 +124,10 @@ def create_app(config_path: str) -> Flask:
     autosync.start()
 
     def _db() -> State:
-        return State(core.state_path(load_config(config_path)))
+        return State(core.state_path(load_config_lax(config_path)))
 
     def _auth() -> tuple[str, str] | None:
-        web = load_config(config_path).get("web", {})
+        web = load_config_lax(config_path).get("web", {})
         user = web.get("username") or ""
         password = web.get("password") or ""
         if not user and not password:
@@ -142,7 +155,7 @@ def create_app(config_path: str) -> Flask:
     # ---------- Огляд ----------
     @app.get("/api/summary")
     def api_summary():
-        cfg = load_config(config_path)
+        cfg = load_config_lax(config_path)
         state = _db()
         try:
             counts = state.counts()
@@ -179,6 +192,7 @@ def create_app(config_path: str) -> Flask:
             "dry_run": bool(cfg.get("runtime", {}).get("dry_run")),
             "auto_sync": autosync.status(),
             "running": runner.running,
+            "config_warnings": config_warnings(cfg),
             "version": _version(),
         })
 
@@ -306,7 +320,10 @@ def create_app(config_path: str) -> Flask:
         except Exception as exc:  # noqa: BLE001
             return jsonify({"error": str(exc)}), 400
         provider.invalidate()
-        autosync.refresh()
+        try:
+            autosync.refresh()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Автосинхронізація: конфіг ще не готовий: %s", exc)
         logger.info("Конфігурацію оновлено через веб-UI")
         return jsonify(mask_secrets(editable_view(config_path)))
 
@@ -315,7 +332,7 @@ def create_app(config_path: str) -> Flask:
         body = request.get_json(silent=True) or {}
         try:
             if body:
-                cfg = load_config(config_path)
+                cfg = load_config_lax(config_path)
                 dc = {**cfg.get("download_client", {}), **body}
                 merged = dict(cfg)
                 merged["download_client"] = dc
@@ -332,7 +349,7 @@ def create_app(config_path: str) -> Flask:
         body = request.get_json(silent=True) or {}
         try:
             if body:
-                cfg = load_config(config_path)
+                cfg = load_config_lax(config_path)
                 pr_cfg = {**cfg.get("prowlarr", {}), **body}
                 pr = Prowlarr(pr_cfg["url"], pr_cfg["api_key"])
             else:
@@ -425,7 +442,7 @@ def create_app(config_path: str) -> Flask:
             return jsonify({"error": "потрібні source_hash і release"}), 400
         dry_run = bool(body.get("dry_run"))
         job_id = jobs.submit(
-            core.manual_crossseed, load_config(config_path),
+            core.manual_crossseed, load_config_lax(config_path),
             source_hash, release, dry_run, logger,
         )
         return jsonify({"job_id": job_id}), 202
@@ -544,11 +561,26 @@ def parse_web_args(argv: list[str]) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_web_args(argv if argv is not None else sys.argv[1:])
-    cfg = load_config(args.config)
+    try:
+        cfg = load_config_lax(args.config)
+    except FileNotFoundError:
+        print(f"Файл конфігу не знайдено: {args.config}", file=sys.stderr)
+        return 2
+    except ValueError as exc:
+        print(f"Помилка конфігу: {exc}", file=sys.stderr)
+        return 2
     logger = setup_logger(cfg.get("runtime", {}).get("log_file"))
     web_cfg = cfg.get("web", {}) or {}
     host = args.host or web_cfg.get("host") or "0.0.0.0"
     port = args.port or int(web_cfg.get("port") or 8085)
+
+    problems = config_warnings(cfg)
+    if problems:
+        logger.warning(
+            "Конфіг неповний — веб-UI стартує, завершіть налаштування на вкладці «Налаштування»:"
+        )
+        for problem in problems:
+            logger.warning("  • %s", problem)
 
     if not (web_cfg.get("username") or web_cfg.get("password")):
         logger.warning("Веб-UI запущено без авторизації (web.username/password не задані)")

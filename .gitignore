@@ -10,6 +10,7 @@ config.yaml
 *.db
 *.db-journal
 *.log
+data/
 
 # Python
 __pycache__/

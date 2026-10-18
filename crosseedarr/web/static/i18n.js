@@ -35,6 +35,8 @@ const I18N = {
     "dash.card.matched": "Матч (dry-run)",
     "dash.card.no_match": "Без матчу",
     "dash.card.error": "Помилки",
+    "dash.configWarn.title": "Конфіг неповний — завершіть налаштування:",
+    "dash.configWarn.link": "Перейти до налаштувань",
 
     "dash.info.version": "Версія",
     "dash.info.config": "Конфіг",
@@ -259,6 +261,8 @@ const I18N = {
     "dash.card.matched": "Match (dry-run)",
     "dash.card.no_match": "No match",
     "dash.card.error": "Errors",
+    "dash.configWarn.title": "Config is incomplete — finish setup:",
+    "dash.configWarn.link": "Go to settings",
 
     "dash.info.version": "Version",
     "dash.info.config": "Config",

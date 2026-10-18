@@ -1,0 +1,16 @@
+services:
+  crosseedarr:
+    build: .
+    image: crosseedarr:latest
+    container_name: crosseedarr
+    restart: unless-stopped
+    ports:
+      - "8085:8085"
+    volumes:
+      - ./data:/data
+    environment:
+      QBIT_PASSWORD: "${QBIT_PASSWORD:-}"
+      PROWLARR_API_KEY: "${PROWLARR_API_KEY:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    command: ["web", "--config", "/data/config.yaml"]

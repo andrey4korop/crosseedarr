@@ -173,6 +173,7 @@ async function loadSummary() {
 
     updateRunUi({ running: d.running });
     renderAutoSync(d.auto_sync);
+    renderConfigWarnings(d.config_warnings || []);
     setRules(d.rules || []);
     renderRuleSummary(d.rules || []);
   } catch (e) {
@@ -181,6 +182,15 @@ async function loadSummary() {
 }
 
 let runTimer = null;
+
+function renderConfigWarnings(warnings) {
+  const box = $("#config-warnings");
+  const list = $("#config-warnings-list");
+  if (!box || !list) return;
+  if (!warnings.length) { box.hidden = true; return; }
+  list.innerHTML = warnings.map((w) => `<li>${esc(w)}</li>`).join("");
+  box.hidden = false;
+}
 
 function renderRuleSummary(rules) {
   const card = $("#summary-rules-card");
