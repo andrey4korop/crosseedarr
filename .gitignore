@@ -1,0 +1,29 @@
+# Virtualenv
+.venv/
+venv/
+
+# Локальний конфіг із секретами
+config.yaml
+.env
+
+# Стан, логи, тимчасові дані
+*.db
+*.db-journal
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Тести / інструменти
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Редактори / ОС
+.idea/
+.vscode/
+.DS_Store

@@ -1,0 +1,101 @@
+qbittorrent:
+  url: "http://localhost:8080"
+  username: "admin"
+  password: "${QBIT_PASSWORD}"
+  verify_ssl: true
+
+# Вибір торрент-клієнта (необов'язково). Якщо секції немає — використовується qbittorrent.
+# type: qbittorrent | transmission | aria2 | flood | rqbit | utorrent | downloadstation
+#       | vuze | rtorrent | deluge | hadouken | freebox | blackhole
+download_client:
+  type: "qbittorrent"
+  # Для qbittorrent: url, username, password, verify_ssl (як у секції qbittorrent вище).
+  # Для решти клієнтів використовуються host/port/url_base/use_ssl/username/password
+  # (aria2: rpc_path/secret_token; rqbit: api_key; downloadstation: folder;
+  #  vuze: Transmission-сумісний RPC; rtorrent: XML-RPC /RPC2; deluge: /json;
+  #  hadouken: Basic auth; freebox: api_url/app_id/app_token; blackhole: torrent_folder).
+  #
+  # Приклад Transmission:
+  #   type: "transmission"
+  #   host: "localhost"
+  #   port: 9091
+  #   url_base: "/transmission"
+  #   use_ssl: false
+  #   username: ""
+  #   password: ""
+  #
+  # Приклад Freebox Download:
+  #   type: "freebox"
+  #   host: "mafreebox.freebox.fr"
+  #   port: 443
+  #   api_url: "/api/v1"
+  #   use_ssl: true
+  #   app_id: "crosseedarr"
+  #   app_token: "${FREEBOX_APP_TOKEN}"
+  #
+  # Приклад Blackhole (пише .torrent у теку, яку підхоплює інший клієнт):
+  #   type: "blackhole"
+  #   torrent_folder: "/data/watch"
+  #   magnet_file_folder: "/data/watch"
+  #   magnet_file_extension: ".magnet"
+  #   save_magnet_files: false
+  #   read_only: true
+
+prowlarr:
+  url: "http://localhost:9696"
+  api_key: "${PROWLARR_API_KEY}"
+  search_limit: 100
+  request_delay: 1.0                     # сек між запитами до Prowlarr/трекера
+  search_retries: 2                      # спроб пошуку при тимчасових помилках (HTTP 400/429/5xx)
+
+# Напрямки крос-сіду: кожне правило — це «джерело → ціль».
+# Можна задавати скільки завгодно правил, напр. 1→2, 2→1, 3→1.
+#   source_tracker_host — підрядок host трекера-джерела (або source_category)
+#   target_indexer_ids  — id трекера-цілі у Prowlarr (GET /api/v1/indexer)
+#   target_categories   — опційно: movie/tv тощо; [] = без фільтра
+#   target_category / target_tag — куди класти крос-сід у клієнті
+rules:
+  - id: "toloka-to-utp"
+    name: "Толока → UTP"
+    enabled: true
+    source_tracker_host: "rutracker.org"
+    source_category: null
+    target_indexer_ids: [3]
+    target_categories: [2000, 5000]
+    target_category: "cross-seed"
+    target_tag: "cross-seed"
+  # Двобічний напрямок (розкоментуйте за потреби):
+  # - id: "utp-to-toloka"
+  #   name: "UTP → Толока"
+  #   enabled: true
+  #   source_tracker_host: "utp.to"
+  #   source_category: null
+  #   target_indexer_ids: [7]
+  #   target_categories: [2000, 5000]
+  #   target_category: "cross-seed"
+  #   target_tag: "cross-seed"
+
+matching:
+  compare_sizes: true
+  ignore_root_folder: true
+  size_tolerance_bytes: 0
+
+state:
+  db_path: "./crosseedarr.db"
+  retry_no_match: true                   # повторювати пошук для тих, де матчу не знайшли
+
+runtime:
+  dry_run: false                         # true = лише логувати матчі, не додавати
+  recheck_timeout_sec: 1800
+  register_timeout_sec: 30               # макс. очікування реєстрації торрента в клієнті перед recheck
+  remove_on_failed_check: true           # видаляти цільовий торрент, якщо recheck не зійшовся
+  log_file: null                         # напр. "./crosseedarr.log"
+  auto_sync: false                       # автосинхронізація за розкладом (працює, поки запущено `web`)
+  auto_sync_interval_hours: 24           # інтервал автосинхронізації, год (мін. 1)
+
+# Веб-інтерфейс: python -m crosseedarr web
+web:
+  host: "0.0.0.0"                        # адреса прослуховування
+  port: 8085                             # порт
+  username: ""                          # опційна HTTP Basic-авторизація
+  password: ""                          # якщо обидва порожні — UI без пароля

@@ -1,0 +1,44 @@
+.log-view {
+  background: #0b0f14;
+  color: #c8d3de;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.log-view .lv-ERROR { color: #ff6b6b; }
+.log-view .lv-WARNING { color: #ffd166; }
+.log-view .lv-INFO { color: #c8d3de; }
+.log-view .lv-DEBUG { color: #6c757d; }
+
+tbody tr.row-clickable { cursor: pointer; }
+
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; }
+
+.hash-badge { font-family: ui-monospace, monospace; font-size: 0.72rem; }
+
+select[multiple] { min-height: 32px; }
+
+.nav-pills .nav-link { cursor: pointer; }
+
+.card { border-color: rgba(255,255,255,0.08); }
+
+.summary-card .display-6 { font-weight: 600; }
+
+/* Налаштування: бічна навігація + окремі сторінки секцій */
+.settings-nav .nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.settings-nav .nav-link.active { font-weight: 600; }
+
+.settings-page[hidden] { display: none !important; }
+
+.settings-actions { margin-top: 0.25rem; }
