@@ -21,15 +21,14 @@ from .clients.vuze import VuzeClient
 
 def create_client(cfg: dict[str, Any]):
     dc = cfg.get("download_client") or {}
-    qb = {**(cfg.get("qbittorrent") or {}), **dc}
     t = (dc.get("type") or "").lower() or "qbittorrent"
     if t == "qbittorrent":
         return QBittorrentClient(
-            url=qb.get("url"),
-            username=qb.get("username") or "",
-            password=qb.get("password") or "",
-            verify_ssl=bool(qb.get("verify_ssl", True)),
-            timeout=int(qb.get("timeout", 60)),
+            url=dc.get("url"),
+            username=dc.get("username") or "",
+            password=dc.get("password") or "",
+            verify_ssl=bool(dc.get("verify_ssl", True)),
+            timeout=int(dc.get("timeout", 60)),
         )
     if t == "transmission":
         return TransmissionClient(
@@ -142,8 +141,9 @@ def create_client(cfg: dict[str, Any]):
             read_only=bool(dc.get("read_only", True)),
         )
     return QBittorrentClient(
-        url=qb.get("url"),
-        username=qb.get("username") or "",
-        password=qb.get("password") or "",
-        verify_ssl=bool(qb.get("verify_ssl", True)),
+            url=dc.get("url"),
+            username=dc.get("username") or "",
+            password=dc.get("password") or "",
+            verify_ssl=bool(dc.get("verify_ssl", True)),
+            timeout=int(dc.get("timeout", 60)),
     )

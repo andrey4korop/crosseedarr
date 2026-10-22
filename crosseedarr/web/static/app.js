@@ -113,7 +113,7 @@ function renderRoute() {
   const pane = $(`#tab-${route.tab}`);
   if (pane) pane.classList.add("show", "active");
 
-  if (route.tab === "dashboard") loadSummary();
+  if (route.tab === "dashboard") loadSummary({ client: true });
   if (route.tab === "pairs") loadPairs();
   if (route.tab === "logs") loadLogs();
   if (route.tab === "search") enterSearchRoute(route.q, route.rule);
@@ -123,6 +123,8 @@ function renderRoute() {
   } else {
     settingsLoaded = false;
   }
+  if (route.tab === "dashboard" || route.tab === "pairs") startLive();
+  else stopLive();
 }
 
 function navigate(hash) {
@@ -138,50 +140,94 @@ function initTabs() {
 }
 
 /* ---------------- Dashboard ---------------- */
-async function loadSummary() {
+const liveState = { total: null, ts: null };
+
+async function loadSummary(opts) {
   try {
-    const d = await api.get("/api/summary");
-    const c = d.counts || {};
-    const cards = [
-      ["dash.card.total", c.total || 0, "secondary", "collection"],
-      ["dash.card.added", c.added || 0, "success", "check-circle"],
-      ["dash.card.matched", c.matched || 0, "info", "clipboard-check"],
-      ["dash.card.no_match", c.no_match || 0, "secondary", "search"],
-      ["dash.card.error", c.error || 0, "danger", "exclamation-triangle"],
-    ];
-    $("#summary-cards").innerHTML = cards.map(([label, val, cls, icon]) => `
-      <div class="col-6 col-lg">
-        <div class="card summary-card h-100">
-          <div class="card-body d-flex align-items-center gap-3">
-            <i class="bi bi-${icon} fs-3 text-${cls}"></i>
-            <div>
-              <div class="display-6 lh-1">${esc(val)}</div>
-              <div class="small text-body-secondary">${esc(t(label))}</div>
-            </div>
-          </div>
-        </div>
-      </div>`).join("");
-
-    $("#info-list").innerHTML = [
-      [t("dash.info.version"), d.version],
-      [t("dash.info.config"), d.config_path],
-      [t("dash.info.db"), d.db_path],
-      [t("dash.info.log"), d.log_file || "—"],
-      [t("dash.info.lastUpdate"), d.last_ts ? d.last_ts.replace("T", " ") : "—"],
-      [t("dash.info.mode"), d.dry_run ? t("dash.mode.dry") : t("dash.mode.real")],
-    ].map(([k, v]) => `<li class="list-group-item d-flex justify-content-between"><span class="text-body-secondary">${esc(k)}</span><span class="mono text-end">${esc(v)}</span></li>`).join("");
-
-    updateRunUi({ running: d.running });
-    renderAutoSync(d.auto_sync);
-    renderConfigWarnings(d.config_warnings || []);
-    setRules(d.rules || []);
-    renderRuleSummary(d.rules || []);
+    const withClient = !!(opts && opts.client);
+    const d = await api.get("/api/summary" + (withClient ? "?client=1" : ""));
+    renderSummary(d);
   } catch (e) {
     $("#summary-cards").innerHTML = `<div class="col-12"><div class="alert alert-danger mb-0">${esc(e.message)}</div></div>`;
   }
 }
 
+function renderSummary(d) {
+  const c = d.counts || {};
+  liveState.total = c.total || 0;
+  liveState.ts = d.last_ts || "";
+  const cards = [
+    ["dash.card.total", c.total || 0, "secondary", "collection", "dash.card.totalTitle"],
+    ["dash.card.added", c.added || 0, "success", "check-circle", null],
+    ["dash.card.matched", c.matched || 0, "info", "clipboard-check", null],
+    ["dash.card.no_match", c.no_match || 0, "secondary", "search", null],
+    ["dash.card.error", c.error || 0, "danger", "exclamation-triangle", null],
+  ];
+  $("#summary-cards").innerHTML = cards.map(([label, val, cls, icon, title]) => `
+    <div class="col-6 col-lg">
+      <div class="card summary-card h-100"${title ? ` title="${esc(t(title))}"` : ""}>
+        <div class="card-body d-flex align-items-center gap-3">
+          <i class="bi bi-${icon} fs-3 text-${cls}"></i>
+          <div>
+            <div class="display-6 lh-1">${esc(val)}</div>
+            <div class="small text-body-secondary">${esc(t(label))}</div>
+          </div>
+        </div>
+      </div>
+    </div>`).join("");
+
+  const info = [
+    [t("dash.info.version"), d.version],
+    [t("dash.info.config"), d.config_path],
+    [t("dash.info.db"), d.db_path],
+    [t("dash.info.log"), d.log_file || "—"],
+    [t("dash.info.lastUpdate"), d.last_ts ? d.last_ts.replace("T", " ") : "—"],
+    [t("dash.info.mode"), d.dry_run ? t("dash.mode.dry") : t("dash.mode.real")],
+  ];
+  if (d.client_torrents !== null && d.client_torrents !== undefined) {
+    info.splice(4, 0, [t("dash.info.client"), d.client_torrents]);
+  }
+  $("#info-list").innerHTML = info.map(([k, v]) => `<li class="list-group-item d-flex justify-content-between"><span class="text-body-secondary">${esc(k)}</span><span class="mono text-end">${esc(v)}</span></li>`).join("");
+
+  updateRunUi({ running: d.running });
+  renderAutoSync(d.auto_sync);
+  renderConfigWarnings(d.config_warnings || []);
+  setRules(d.rules || []);
+  renderRuleSummary(d.rules || []);
+}
+
+/* Живе оновлення: лічильники дашборду та список «Зв'язки» не залишаються
+   застарілими, коли додається новий торент (ручний крос-сід або прогін). */
+let liveTimer = null;
+
+function startLive() {
+  if (liveTimer) return;
+  liveTimer = setInterval(tickLive, 5000);
+}
+function stopLive() {
+  if (liveTimer) { clearInterval(liveTimer); liveTimer = null; }
+}
+
+async function tickLive() {
+  const tab = parseRoute().tab;
+  if (tab !== "dashboard" && tab !== "pairs") return;
+  try {
+    if (tab === "dashboard") {
+      await loadSummary({ client: true });
+      return;
+    }
+    const d = await api.get("/api/summary");
+    const total = (d.counts && d.counts.total) || 0;
+    const ts = d.last_ts || "";
+    const changed = liveState.total !== null && (total !== liveState.total || ts !== liveState.ts);
+    liveState.total = total;
+    liveState.ts = ts;
+    if (changed) await loadPairs();
+  } catch (e) { /* ignore */ }
+}
+
 let runTimer = null;
+let lastRunRunning = false;
 
 function renderConfigWarnings(warnings) {
   const box = $("#config-warnings");
@@ -274,6 +320,9 @@ async function pollRun() {
     updateRunUi(s);
     renderAutoSync(s.auto_sync);
     if (s.error) $("#run-eta").innerHTML = `<span class="text-danger">${esc(s.error)}</span>`;
+    const running = !!s.running;
+    if (lastRunRunning && !running) tickLive();
+    lastRunRunning = running;
   } catch (e) { /* ignore */ }
 }
 
@@ -294,7 +343,7 @@ $("#run-auto").addEventListener("change", async () => {
   } catch (e) {
     alert(e.message);
   }
-  await loadSummary();
+  await loadSummary({ client: true });
 });
 
 /* ---------------- Pairs ---------------- */
@@ -363,7 +412,18 @@ async function deletePair(hash, ruleId) {
   catch (e) { alert(e.message); }
 }
 
+async function resetNoMatch() {
+  const ruleId = $("#pairs-rule").value || "";
+  if (!confirm(t("pairs.resetConfirm"))) return;
+  try {
+    const d = await api.send("/api/pairs/reset", "POST", { status: "no_match", rule_id: ruleId || null });
+    loadPairs();
+    loadSummary();
+  } catch (e) { alert(e.message); }
+}
+
 $("#pairs-refresh").addEventListener("click", loadPairs);
+$("#pairs-reset").addEventListener("click", resetNoMatch);
 $("#pairs-status").addEventListener("change", () => { pairsState.page = 1; loadPairs(); });
 $("#pairs-rule").addEventListener("change", () => { pairsState.page = 1; loadPairs(); });
 let pairsSearchTimer = null;
@@ -539,6 +599,7 @@ async function pollJob(jobId) {
     const cls = status === "added" ? "success" : status === "matched" ? "info" : status === "error" ? "danger" : "secondary";
     const statusText = ["added", "matched", "error"].includes(status) ? t("status." + status) : status;
     $("#cs-result").innerHTML = `<div class="alert alert-${cls} mb-0">${esc(t("cs.result"))} <b>${esc(statusText)}</b> — ${esc(detail)}</div>`;
+    tickLive();
   } catch (e) {
     $("#cs-result").innerHTML = `<div class="alert alert-danger mb-0">${esc(e.message)}</div>`;
   }
@@ -611,6 +672,7 @@ const settingsSchema = {
   state: [
     { key: "db_path", label: "field.dbPath", type: "text", col: 8 },
     { key: "retry_no_match", label: "field.retryNoMatch", type: "bool", col: 4 },
+    { key: "no_match_retry_days", label: "field.noMatchRetryDays", type: "int", col: 4 },
   ],
   web: [
     { key: "host", label: "field.host", type: "text", col: 4 },
@@ -730,10 +792,7 @@ const DL_TYPES = {
 function dlValue(key, cfg, type, overrides) {
   if (overrides && key in overrides) return overrides[key];
   const dc = cfg.download_client || {};
-  if (dc[key] !== undefined) return dc[key];
-  if (type !== "qbittorrent") return undefined;
-  const qb = cfg.qbittorrent || {};
-  return qb[key];
+  return dc[key];
 }
 
 function renderDownloadClient(cfg, overrides) {
@@ -813,7 +872,7 @@ function ruleRowHtml(r) {
         </div>
         <div class="col-md-3">
           <label class="form-label small mb-1">${esc(t("settings.rule.sourceHost"))}</label>
-          <input class="form-control form-control-sm rule-source-tracker-host" value="${esc(r.source_tracker_host || "")}" placeholder="toloka">
+          <input class="form-control form-control-sm rule-source-tracker-host" value="${esc(r.source_tracker_host || "")}" placeholder="">
         </div>
         <div class="col-md-3">
           <label class="form-label small mb-1">${esc(t("settings.rule.sourceCategory"))}</label>

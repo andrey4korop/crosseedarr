@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from typing import Callable
 
@@ -10,8 +11,8 @@ from . import matcher
 from . import torrent as torrent_lib
 from .client_factory import create_client
 from .prowlarr import Prowlarr, ProwlarrError, core_query
-from .clients.qbittorrent import CHECKING_STATES, COMPLETE_STATES, tracker_host
 from .state import State
+from .torrent_client import tracker_host
 
 ProgressCallback = Callable[[int, int, str, str, dict], None]
 
@@ -21,7 +22,7 @@ def select_sources(client, ctx: SimpleNamespace, logger, hosts_cache: dict | Non
         hosts_cache = {}
     sources: list[dict] = []
     for torrent in client.torrents():
-        if not getattr(client, "is_complete", lambda t: t.get("state") in COMPLETE_STATES)(torrent):
+        if not client.is_complete(torrent):
             continue
         if ctx.source_category and torrent.get("category") != ctx.source_category:
             continue
@@ -81,7 +82,9 @@ def reconcile_existing(
 
     found = 0
     for source in sources:
-        existing = state.get(source["hash"])
+        # Стан дивимось саме за цим правилом: інакше «added» з іншого
+        # напрямку прихопив би джерело і змусив правило робити зайвий пошук.
+        existing = state.get(source["hash"], ctx.rule_id)
         if existing and existing["status"] == "added":
             continue
         sig = sig_by_hash.get(source["hash"])
@@ -132,7 +135,7 @@ def wait_for_check(
             time.sleep(2)
             continue
         state = info.get("state")
-        is_checking = getattr(client, "is_checking", lambda t: t.get("state") in CHECKING_STATES)(info)
+        is_checking = client.is_checking(info)
         if is_checking:
             time.sleep(2)
             continue
@@ -334,6 +337,7 @@ def build_context(cfg: dict, dry_run: bool = False) -> SimpleNamespace:
     pr_cfg = cfg["prowlarr"]
     m_cfg = cfg.get("matching", {})
     rt_cfg = cfg.get("runtime", {})
+    st_cfg = cfg.get("state", {}) or {}
     return SimpleNamespace(
         rules=cfg.get("rules") or [],
         search_limit=int(pr_cfg.get("search_limit", 100)),
@@ -343,7 +347,8 @@ def build_context(cfg: dict, dry_run: bool = False) -> SimpleNamespace:
         recheck_timeout=int(rt_cfg.get("recheck_timeout_sec", 1800)),
         register_timeout=int(rt_cfg.get("register_timeout_sec", 30)),
         remove_on_failed_check=bool(rt_cfg.get("remove_on_failed_check", True)),
-        retry_no_match=bool(cfg.get("state", {}).get("retry_no_match", True)),
+        retry_no_match=bool(st_cfg.get("retry_no_match", True)),
+        no_match_retry_days=max(0, int(st_cfg.get("no_match_retry_days", 0) or 0)),
         dry_run=dry_run,
     )
 
@@ -416,6 +421,15 @@ def run_sync(
         started = time.time()
         index = 0
         stopped = False
+        # Записи `no_match`, новіші за цю відмітку, не перешукуються.
+        cutoff = None
+        if base.retry_no_match and base.no_match_retry_days > 0:
+            cutoff_dt = datetime.now(timezone.utc) - timedelta(days=base.no_match_retry_days)
+            cutoff = cutoff_dt.isoformat(timespec="seconds")
+            logger.info(
+                "Повторний пошук для `no_match` — не раніше ніж за %d дн.",
+                base.no_match_retry_days,
+            )
         for ctx, sources in rule_sources:
             if stopped:
                 break
@@ -434,9 +448,18 @@ def run_sync(
                 eta = fmt_eta((elapsed / processed) * (total - done)) if processed else "?"
                 if progress_cb:
                     progress_cb(index, total, source_name, eta, stats)
-                if state.is_done(source_hash, ctx.rule_id, base.retry_no_match):
+                row = state.get(source_hash, ctx.rule_id)
+                if state.is_done(source_hash, ctx.rule_id, base.retry_no_match, cutoff):
                     stats["skipped"] += 1
-                    logger.info("[%d/%d] пропущено (уже оброблено) | залишилось ~%s", index, total, eta)
+                    if (row or {}).get("status") == "no_match":
+                        logger.info(
+                            "[%d/%d] пропущено (нещодавно перевірено, наступний пошук через %d дн.) | залишилось ~%s",
+                            index, total, base.no_match_retry_days, eta,
+                        )
+                    else:
+                        logger.info(
+                            "[%d/%d] пропущено (уже оброблено) | залишилось ~%s", index, total, eta
+                        )
                     continue
                 try:
                     stats[

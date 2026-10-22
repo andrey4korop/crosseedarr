@@ -9,7 +9,7 @@ import time
 
 from flask import Flask, jsonify, request, render_template, Response
 
-from . import core
+from . import __version__, core
 from .client_factory import create_client
 from .config import (
     config_warnings,
@@ -25,6 +25,7 @@ from .runner import AutoSync, JobManager, RunManager
 from .state import State
 
 CLIENT_TTL = 300.0
+CLIENT_COUNT_TTL = 30.0
 
 
 def load_config_lax(path: str) -> dict:
@@ -79,7 +80,6 @@ class ClientProvider:
     @staticmethod
     def _signature(cfg: dict) -> tuple:
         dc = cfg.get("download_client") or {}
-        qb = cfg.get("qbittorrent", {})
         pr = cfg.get("prowlarr", {})
         rules = cfg.get("rules") or []
         rules_sig = tuple(
@@ -90,7 +90,6 @@ class ClientProvider:
         )
         return (
             tuple(sorted(dc.items())),
-            qb.get("url"), qb.get("username"), qb.get("password"), qb.get("verify_ssl", True),
             pr.get("url"), pr.get("api_key"), pr.get("request_delay", 1.0), pr.get("search_retries", 2),
             rules_sig,
         )
@@ -126,6 +125,22 @@ def create_app(config_path: str) -> Flask:
     def _db() -> State:
         return State(core.state_path(load_config_lax(config_path)))
 
+    _client_count: dict = {"ts": 0.0, "value": None}
+
+    def _client_torrents_count() -> int | None:
+        """Кількість торрентів у клієнті (з кешем, щоб не смикати API часто)."""
+        now = time.time()
+        if now - _client_count["ts"] < CLIENT_COUNT_TTL and _client_count["value"] is not None:
+            return _client_count["value"]
+        try:
+            tc, _ = provider.get()
+            value = len(tc.torrents())
+        except Exception:  # noqa: BLE001
+            return None
+        _client_count["ts"] = now
+        _client_count["value"] = value
+        return value
+
     def _auth() -> tuple[str, str] | None:
         web = load_config_lax(config_path).get("web", {})
         user = web.get("username") or ""
@@ -156,6 +171,7 @@ def create_app(config_path: str) -> Flask:
     @app.get("/api/summary")
     def api_summary():
         cfg = load_config_lax(config_path)
+        with_client = request.args.get("client", "0") in ("1", "true", "yes")
         state = _db()
         try:
             counts = state.counts()
@@ -193,6 +209,7 @@ def create_app(config_path: str) -> Flask:
             "auto_sync": autosync.status(),
             "running": runner.running,
             "config_warnings": config_warnings(cfg),
+            "client_torrents": _client_torrents_count() if with_client else None,
             "version": _version(),
         })
 
@@ -246,6 +263,25 @@ def create_app(config_path: str) -> Flask:
         finally:
             state.close()
         return jsonify({"deleted": ok})
+
+    @app.post("/api/pairs/reset")
+    def api_pairs_reset():
+        """Скидає записи за фільтрами (напр. усі `no_match` правила), щоб
+        наступний прогін перешукав їх заново."""
+        body = request.get_json(silent=True) or {}
+        status = body.get("status") or None
+        rule_id = body.get("rule_id") or None
+        if status is None and rule_id is None:
+            return jsonify({"error": "вкажіть status або rule_id"}), 400
+        state = _db()
+        try:
+            removed = state.delete_filtered(status=status, rule_id=rule_id)
+        finally:
+            state.close()
+        logger.info(
+            "Скинуто записів стану: %d (status=%s, rule_id=%s)", removed, status, rule_id
+        )
+        return jsonify({"removed": removed})
 
     @app.get("/api/pairs/<source_hash>/torrents")
     def api_pair_torrents(source_hash: str):
@@ -556,6 +592,7 @@ def parse_web_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--host", default=None, help="адреса (типово web.host з конфігу)")
     parser.add_argument("--port", type=int, default=None, help="порт (типово web.port з конфігу)")
     parser.add_argument("--debug", action="store_true", help="режим налагодження Flask")
+    parser.add_argument("--version", action="version", version=f"crosseedarr {__version__}")
     return parser.parse_args(argv)
 
 

@@ -1,15 +1,13 @@
-qbittorrent:
-  url: "http://localhost:8080"
-  username: "admin"
-  password: "${QBIT_PASSWORD}"
-  verify_ssl: true
-
-# Вибір торрент-клієнта (необов'язково). Якщо секції немає — використовується qbittorrent.
+# Торрент-клієнт: джерело торрентів і місце, куди додається крос-сід.
 # type: qbittorrent | transmission | aria2 | flood | rqbit | utorrent | downloadstation
 #       | vuze | rtorrent | deluge | hadouken | freebox | blackhole
 download_client:
   type: "qbittorrent"
-  # Для qbittorrent: url, username, password, verify_ssl (як у секції qbittorrent вище).
+  url: "http://localhost:8080"            # адреса WebUI торрент-клієнта
+  username: ""                            # логін
+  password: ""                            # пароль
+  verify_ssl: false
+  #
   # Для решти клієнтів використовуються host/port/url_base/use_ssl/username/password
   # (aria2: rpc_path/secret_token; rqbit: api_key; downloadstation: folder;
   #  vuze: Transmission-сумісний RPC; rtorrent: XML-RPC /RPC2; deluge: /json;
@@ -31,7 +29,7 @@ download_client:
   #   api_url: "/api/v1"
   #   use_ssl: true
   #   app_id: "crosseedarr"
-  #   app_token: "${FREEBOX_APP_TOKEN}"
+  #   app_token: ""                        # токен додатка Freebox
   #
   # Приклад Blackhole (пише .torrent у теку, яку підхоплює інший клієнт):
   #   type: "blackhole"
@@ -43,7 +41,7 @@ download_client:
 
 prowlarr:
   url: "http://localhost:9696"
-  api_key: "${PROWLARR_API_KEY}"
+  api_key: ""                            # API-ключ Prowlarr (Settings → General → API Key)
   search_limit: 100
   request_delay: 1.0                     # сек між запитами до Prowlarr/трекера
   search_retries: 2                      # спроб пошуку при тимчасових помилках (HTTP 400/429/5xx)
@@ -55,20 +53,11 @@ prowlarr:
 #   target_categories   — опційно: movie/tv тощо; [] = без фільтра
 #   target_category / target_tag — куди класти крос-сід у клієнті
 rules:
-  - id: "toloka-to-utp"
-    name: "Толока → UTP"
-    enabled: true
-    source_tracker_host: "rutracker.org"
-    source_category: null
-    target_indexer_ids: [3]
-    target_categories: [2000, 5000]
-    target_category: "cross-seed"
-    target_tag: "cross-seed"
   # Двобічний напрямок (розкоментуйте за потреби):
-  # - id: "utp-to-toloka"
-  #   name: "UTP → Толока"
+  # - id: "TrackerB-to-TrackerA"
+  #   name: "TrackerB → TrackerA"
   #   enabled: true
-  #   source_tracker_host: "utp.to"
+  #   source_tracker_host: "TrackerB"
   #   source_category: null
   #   target_indexer_ids: [7]
   #   target_categories: [2000, 5000]
@@ -83,6 +72,7 @@ matching:
 state:
   db_path: "./crosseedarr.db"
   retry_no_match: true                   # повторювати пошук для тих, де матчу не знайшли
+  no_match_retry_days: 0                 # не перешукувати «без матчу» раніше ніж через N днів (0 = без затримки)
 
 runtime:
   dry_run: false                         # true = лише логувати матчі, не додавати

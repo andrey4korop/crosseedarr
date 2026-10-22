@@ -5,6 +5,15 @@ from __future__ import annotations
 import time
 from abc import ABC, abstractmethod
 from typing import Any
+from urllib.parse import urlparse
+
+
+def tracker_host(url: str) -> str:
+    """Повертає hostname трекера з URL (для фільтра джерела за трекером)."""
+    if not url or url.startswith("**"):
+        return ""
+    parsed = urlparse(url if "://" in url else f"//{url}")
+    return (parsed.hostname or "").lower()
 
 
 class TorrentClientError(RuntimeError):

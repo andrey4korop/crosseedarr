@@ -39,6 +39,8 @@ select[multiple] { min-height: 32px; }
 
 .settings-nav .nav-link.active { font-weight: 600; }
 
-.settings-page[hidden] { display: none !important; }
-
 .settings-actions { margin-top: 0.25rem; }
+
+/* Bootstrap-класи (.d-flex, .card тощо) перебивають атрибут hidden,
+   тому елементи з hidden лишались видимими. Виправляємо глобально. */
+[hidden] { display: none !important; }

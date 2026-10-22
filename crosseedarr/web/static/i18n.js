@@ -31,6 +31,7 @@ const I18N = {
     "dash.autoNext": " · наступний через {t}",
 
     "dash.card.total": "Всього",
+    "dash.card.totalTitle": "Оброблені джерельні торренти (записи в базі стану)",
     "dash.card.added": "Додано",
     "dash.card.matched": "Матч (dry-run)",
     "dash.card.no_match": "Без матчу",
@@ -43,6 +44,7 @@ const I18N = {
     "dash.info.db": "База стану",
     "dash.info.log": "Лог-файл",
     "dash.info.lastUpdate": "Останнє оновлення",
+    "dash.info.client": "Торрентів у клієнті",
     "dash.info.mode": "Режим",
     "dash.mode.dry": "dry-run",
     "dash.mode.real": "бойовий",
@@ -93,6 +95,9 @@ const I18N = {
     "pairs.findTitle": "Знайти на трекерах вручну",
     "pairs.deleteTitle": "Видалити запис зі стану",
     "pairs.deleteConfirm": "Видалити запис зі стану? Торренти в торрент-клієнті не зачіпаються.",
+    "pairs.resetNoMatch": "Скинути «без матчу»",
+    "pairs.resetNoMatchTitle": "Скинути записи «без матчу», щоб наступний прогін перешукав їх заново",
+    "pairs.resetConfirm": "Скинути записи «без матчу» за вибраним фільтром? Наступний прогін перешукає їх заново.",
 
     "search.title": "Ручний пошук у Prowlarr",
     "search.placeholder": "назва релізу…",
@@ -166,7 +171,7 @@ const I18N = {
     "settings.testError": "Помилка",
 
     "settings.rule.name": "Назва",
-    "settings.rule.namePlaceholder": "напр. Толока → UTP",
+    "settings.rule.namePlaceholder": "напр. TrackerA → TrackerB",
     "settings.rule.enabled": "Увімкнено",
     "settings.rule.remove": "Видалити",
     "settings.rule.sourceHost": "Host трекера-джерела",
@@ -197,6 +202,7 @@ const I18N = {
     "field.logFile": "Лог-файл",
     "field.dbPath": "Шлях до бази стану",
     "field.retryNoMatch": "Повторювати пошук без матчу",
+    "field.noMatchRetryDays": "Не перешукувати без матчу раніше ніж через (днів)",
     "field.host": "Host",
     "field.port": "Порт",
     "field.username": "Логін",
@@ -257,6 +263,7 @@ const I18N = {
     "dash.autoNext": " · next in {t}",
 
     "dash.card.total": "Total",
+    "dash.card.totalTitle": "Processed source torrents (state DB records)",
     "dash.card.added": "Added",
     "dash.card.matched": "Match (dry-run)",
     "dash.card.no_match": "No match",
@@ -269,6 +276,7 @@ const I18N = {
     "dash.info.db": "State DB",
     "dash.info.log": "Log file",
     "dash.info.lastUpdate": "Last update",
+    "dash.info.client": "Torrents in client",
     "dash.info.mode": "Mode",
     "dash.mode.dry": "dry-run",
     "dash.mode.real": "live",
@@ -319,6 +327,9 @@ const I18N = {
     "pairs.findTitle": "Search trackers manually",
     "pairs.deleteTitle": "Remove record from state",
     "pairs.deleteConfirm": "Remove the record from state? Torrents in the client are not affected.",
+    "pairs.resetNoMatch": "Reset no-match",
+    "pairs.resetNoMatchTitle": "Reset no-match records so the next run searches them again",
+    "pairs.resetConfirm": "Reset no-match records for the current filter? The next run will search them again.",
 
     "search.title": "Manual search in Prowlarr",
     "search.placeholder": "release name…",
@@ -392,7 +403,7 @@ const I18N = {
     "settings.testError": "Error",
 
     "settings.rule.name": "Name",
-    "settings.rule.namePlaceholder": "e.g. Toloka → UTP",
+    "settings.rule.namePlaceholder": "e.g. TrackerA → TrackerB",
     "settings.rule.enabled": "Enabled",
     "settings.rule.remove": "Remove",
     "settings.rule.sourceHost": "Source tracker host",
@@ -423,6 +434,7 @@ const I18N = {
     "field.logFile": "Log file",
     "field.dbPath": "State DB path",
     "field.retryNoMatch": "Retry no-match search",
+    "field.noMatchRetryDays": "Do not re-search no-match sooner than (days)",
     "field.host": "Host",
     "field.port": "Port",
     "field.username": "Username",
@@ -477,7 +489,7 @@ const STATE_KEY = {
 };
 
 const LANG_NAMES = { uk: "Українська", en: "English" };
-const DEFAULT_LANG = "uk";
+const DEFAULT_LANG = "en";
 const LS_KEY = "crosseedarr.lang";
 
 function detectLang() {

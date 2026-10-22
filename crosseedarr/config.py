@@ -16,7 +16,6 @@ _ENV_RE = re.compile(r"\$\{([^}]+)\}")
 
 # Дозволені для редагування з веб-UI поля (захист від запису довільного YAML).
 EDITABLE: dict[str, list[str]] = {
-    "qbittorrent": ["url", "username", "password", "verify_ssl"],
     "download_client": [
         "type", "url", "host", "port", "url_base", "use_ssl", "rpc_path",
         "username", "password", "api_key", "secret_token", "folder",
@@ -29,7 +28,7 @@ EDITABLE: dict[str, list[str]] = {
         "url", "api_key", "search_limit", "request_delay", "search_retries",
     ],
     "matching": ["compare_sizes", "ignore_root_folder", "size_tolerance_bytes"],
-    "state": ["db_path", "retry_no_match"],
+    "state": ["db_path", "retry_no_match", "no_match_retry_days"],
     "runtime": [
         "dry_run", "recheck_timeout_sec", "register_timeout_sec",
         "remove_on_failed_check", "log_file",
@@ -146,12 +145,9 @@ def config_warnings(cfg: dict) -> list[str]:
     """
     problems: list[str] = []
     dc = cfg.get("download_client") or {}
-    dc_type = (dc.get("type") or "").lower()
-    if not dc_type:
-        if not cfg.get("qbittorrent", {}).get("url"):
-            problems.append("config: qbittorrent.url обов'язковий")
-    elif dc_type == "qbittorrent":
-        if not dc.get("url") and not cfg.get("qbittorrent", {}).get("url"):
+    dc_type = (dc.get("type") or "qbittorrent").lower()
+    if dc_type == "qbittorrent":
+        if not dc.get("url"):
             problems.append("config: download_client.url (qbittorrent) обов'язковий")
     elif dc_type == "blackhole":
         if not dc.get("torrent_folder"):
@@ -212,6 +208,16 @@ def config_warnings(cfg: dict) -> list[str]:
                     f"config: runtime.auto_sync_interval_hours має бути >= "
                     f"{AUTO_SYNC_MIN_INTERVAL_HOURS} год"
                 )
+
+    retry_days = (cfg.get("state") or {}).get("no_match_retry_days")
+    if retry_days is not None:
+        try:
+            days_i = int(retry_days)
+        except (TypeError, ValueError):
+            problems.append("config: state.no_match_retry_days має бути цілим числом")
+        else:
+            if days_i < 0:
+                problems.append("config: state.no_match_retry_days має бути >= 0")
     return problems
 
 

@@ -1,5 +1,8 @@
 # crosseedarr
 
+[![Docker Hub](https://img.shields.io/badge/docker%20hub-andrey4korop%2Fcrosseedarr-2496ed?logo=docker&logoColor=white)](https://hub.docker.com/r/andrey4korop/crosseedarr)
+[![GitHub](https://img.shields.io/badge/github-andrey4korop%2Fcrosseedarr-24292f?logo=github)](https://github.com/andrey4korop/crosseedarr)
+
 Утиліта крос-сідингу (cross-seeding) на Python 3: бере торренти з трекера **A**
 в активному торрент-клієнті, шукає ті самі релізи на трекері **B** через Prowlarr,
 звіряє списки файлів (імена + розміри) і при збігу додає цільовий торрент у
@@ -35,7 +38,7 @@ python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 cp config.example.yaml config.yaml
-# відредагуйте config.yaml або експортуйте змінні QBIT_PASSWORD, PROWLARR_API_KEY
+# відредагуйте config.yaml: ключ Prowlarr та підключення торрент-клієнта
 ```
 
 ## Запуск
@@ -123,10 +126,16 @@ python -m crosseedarr web --config config.yaml
 
 ## Docker
 
-Збірка образу:
+Готовий образ у Docker Hub (`linux/amd64` + `linux/arm64`):
 
 ```bash
-docker build -t crosseedarr .
+docker pull andrey4korop/crosseedarr:latest
+
+docker run -d --name crosseedarr --restart unless-stopped \
+  -p 8085:8085 \
+  -v "$PWD/data:/data" \
+  andrey4korop/crosseedarr:latest
+# UI: http://localhost:8085
 ```
 
 Запуск через `docker compose` (рекомендовано):
@@ -134,9 +143,15 @@ docker build -t crosseedarr .
 ```bash
 mkdir -p data
 cp config.example.yaml data/config.yaml
-# відредагуйте data/config.yaml або задайте QBIT_PASSWORD / PROWLARR_API_KEY у .env
-docker compose up -d --build
+# відредагуйте data/config.yaml: ключ Prowlarr та підключення торрент-клієнта
+docker compose up -d
 # UI: http://localhost:8085
+```
+
+Збірка образу локально (без Hub):
+
+```bash
+docker build -t crosseedarr .
 ```
 
 `data/` монтується у `/data` — робочу теку контейнера (`config.yaml`, база стану, логи);
@@ -148,31 +163,34 @@ docker compose up -d --build
 docker run -d --name crosseedarr --restart unless-stopped \
   -p 8085:8085 \
   -v "$PWD/data:/data" \
-  -e PROWLARR_API_KEY=... -e QBIT_PASSWORD=... \
-  crosseedarr web --config /data/config.yaml
+  andrey4korop/crosseedarr:latest web --config /data/config.yaml
 ```
 
 CLI-синхронізація (разовий прогін):
 
 ```bash
-docker run --rm -v "$PWD/data:/data" -e PROWLARR_API_KEY=... \
-  crosseedarr --config /data/config.yaml
+docker run --rm -v "$PWD/data:/data" \
+  andrey4korop/crosseedarr:latest --config /data/config.yaml
 ```
 
-Примітки:
+Опис для сторінки в Docker Hub — у [`DOCKERHUB.md`](DOCKERHUB.md);
+релізний скрипт (збірка + push + smoke-тест) — [`scripts/release-docker.sh`](scripts/release-docker.sh).
+
+Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.0` (потрібні `docker login` і builder
+`crosseedarr-builder`, створюється автоматично).
+
+Дрібниці:
 
 - Контейнер працює від непривілейованого користувача `app` (uid 1000); теку `data/`
   створюйте з правами цього uid (типово збігається з користувачем хоста).
-- Щоб дістатися до сервісів на хості (qBittorrent, Prowlarr, торрент-клієнт), вказуйте
-  `host.docker.internal` у `config.yaml` (у `docker-compose.yml` уже додано `extra_hosts`).
-- `config.yaml` містить секрети — передавайте їх через змінні середовища (`${VAR}` у конфізі),
-  а не в репозиторії.
+- Усі підключення й ключі задаються прямо в `config.yaml`; сам `config.yaml` у репозиторій
+  не додається (він у `.gitignore`).
+- У браузері жодних зовнішніх запитів: Bootstrap та іконки вбудовані в образ.
 
 ## Торрент-клієнти
 
 Джерелом істини для торрентів-джерел та куди додається крос-сід є один активний клієнт,
-що задається секцією `download_client` (`type` + поля). Якщо секції немає — використовується
-секція `qbittorrent` (повна зворотна сумісність).
+що задається секцією `download_client` (`type` + поля).
 
 | `type` | Клієнт | Підключення | Force recheck |
 |---|---|---|---|
@@ -197,7 +215,7 @@ Transmission-плагіна Vuze. `rtorrent` працює через XML-RPC (ш
 `freebox` використовує Freebox OS API з підписом HMAC-SHA1 (`app_id` + `app_token`).
 
 Фільтри джерела/цілі визначаються в кожному напрямку `rules[]`. Поля в
-`download_client` або `qbittorrent` не містять фільтрів — всі фільтри перенесено
+`download_client` не містять фільтрів — всі фільтри перенесено
 до секції `rules`.
 
 Абстракція живе у `crosseedarr/torrent_client.py` (`BaseTorrentClient`), реалізації — у
@@ -213,18 +231,18 @@ Transmission-плагіна Vuze. `rtorrent` працює через XML-RPC (ш
 
 ```yaml
 rules:
-  - id: "toloka-to-utp"
-    name: "Толока → UTP"
+  - id: "TrackerA-to-TrackerB"
+    name: "TrackerA → TrackerB"
     enabled: true
-    source_tracker_host: "toloka"    # або source_category
+    source_tracker_host: "TrackerA"    # або source_category
     target_indexer_ids: [5]          # id трекера-цілі в Prowlarr
     target_categories: [2000, 5000]  # опційно; [] — без фільтра
     target_category: ""              # куди класти крос-сід у клієнті
     target_tag: "cross-seed"
-  - id: "utp-to-toloka"
-    name: "UTP → Толока"
+  - id: "TrackerB-to-TrackerA"
+    name: "TrackerB → TrackerA"
     enabled: true
-    source_tracker_host: "utp.to"
+    source_tracker_host: "TrackerB"
     target_indexer_ids: [4]
     target_categories: [2000, 5000]
     target_category: ""
@@ -237,6 +255,16 @@ rules:
 `(source_hash, rule_id)`, тож один джерельний торрент може брати участь у
 кількох напрямках одночасно.
 
+### Повторний пошук «без матчу»
+
+Записи зі статусом `no_match` за замовчуванням перешукуються на кожному прогоні
+(`state.retry_no_match: true`). Якщо джерел багато, це десятки зайвих запитів
+до Prowlarr (із `prowlarr.request_delay` 5 с — хвилини на прогін).
+
+`state.no_match_retry_days: 7` вводить затримку: записи `no_match`, новіші за
+7 днів, не перешукуються. Щоб перевірити їх раніше — кнопка «Скинути «без
+матчу»» на вкладці «Зв'язки» (або видалити запис вручну).
+
 ## Конфіг
 
 Детально — у `config.example.yaml`. Ключове:
@@ -245,16 +273,17 @@ rules:
 |------|------|
 | `download_client.type` | активний торрент-клієнт (див. таблицю вище); відсутній — qBittorrent |
 | `download_client.*` | підключення активного клієнта: `host` / `port` / `url_base` / `use_ssl` / `username` / `password` / `timeout`; для `freebox` — `api_url` / `app_id` / `app_token` / `verify_ssl`; для `blackhole` — `torrent_folder` / `magnet_file_folder` / `magnet_file_extension` / `save_magnet_files` / `read_only` / `save_path` |
-| `qbittorrent.*` | фолбек підключення для `type: qbittorrent` |
 | `rules[]` | список напрямків крос-сіду: `id`, `name`, `enabled`, `source_tracker_host` або `source_category`, `target_indexer_ids`, `target_categories`, `target_category`, `target_tag` |
 | `prowlarr.url`, `prowlarr.api_key` | підключення Prowlarr |
 | `prowlarr.request_delay` / `search_retries` | пауза між запитами / спроби при HTTP 400/429/5xx |
 | `matching.ignore_root_folder`, `matching.compare_sizes`, `matching.size_tolerance_bytes` | правила звірки файлів |
 | `state.db_path`, `state.retry_no_match` | база стану та повтори пошуку |
+| `state.no_match_retry_days` | не перешукувати «без матчу» раніше ніж через N днів (0 = перешукувати на кожному прогоні) |
 | `runtime.dry_run`, `runtime.recheck_timeout_sec`, `runtime.register_timeout_sec`, `runtime.remove_on_failed_check`, `runtime.log_file`, `runtime.auto_sync`, `runtime.auto_sync_interval_hours` | параметри запуску |
 | `web.host` / `web.port` / `web.username` / `web.password` | веб-інтерфейс |
 
-Значення `${VAR}` у конфізі підставляються зі змінних середовища.
+Значення `${VAR}` у конфізі підставляються зі змінних середовища (необов'язково — можна
+вписати значення прямо в `config.yaml`).
 
 ## Залежності
 
@@ -288,10 +317,14 @@ crosseedarr/
 │   ├── clients/             # адаптери торрент-клієнтів
 │   ├── logger.py            # налаштування логування
 │   └── web/                 # Flask API + статичний UI (index.html, app.js, i18n.js)
+│       └── static/vendor/   # локальні Bootstrap 5.3.3 та bootstrap-icons (без CDN)
 ├── tests/                   # unittest-набір
 ├── config.example.yaml      # шаблон конфігу
-├── Dockerfile               # образ (python:3.12-slim)
+├── Dockerfile               # образ (python:3.12-slim-bookworm)
 ├── docker-compose.yml       # запуск веб-UI з томом ./data
+├── docker-entrypoint.sh     # створення config.yaml з прикладу при першому запуску
+├── scripts/release-docker.sh # збірка + push у Docker Hub + smoke-тест
+├── DOCKERHUB.md             # опис образу для сторінки в Docker Hub
 ├── .dockerignore
 ├── requirements.txt
 └── README.md
@@ -304,14 +337,13 @@ crosseedarr/
 ```gitignore
 .venv/          # віртуальне середовище
 config.yaml     # локальний конфіг із секретами
-.env
 *.db            # база стану
 *.log           # логи
 data/           # дані контейнера (Docker)
 __pycache__/    # байткод Python
 ```
 
-`config.yaml` містить креденшели, тож у репозиторій потрапляє лише `config.example.yaml`.
+`config.yaml` містить секрети, тож у репозиторій потрапляє лише `config.example.yaml`.
 
 ## Обмеження
 

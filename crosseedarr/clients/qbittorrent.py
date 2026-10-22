@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import time
-from urllib.parse import urlparse
 
 import requests
 
@@ -177,10 +176,3 @@ class QBittorrentClient(BaseTorrentClient):
 
 
 QBittorrent = QBittorrentClient
-
-
-def tracker_host(url: str) -> str:
-    if not url or url.startswith("**"):
-        return ""
-    parsed = urlparse(url if "://" in url else f"//{url}")
-    return (parsed.hostname or "").lower()

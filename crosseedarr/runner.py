@@ -270,13 +270,19 @@ class JobManager:
             try:
                 result = fn(*args, **kwargs)
                 with self._lock:
-                    self._jobs[job_id].update(status="done", result=result)
+                    job = self._jobs.get(job_id)
+                    if job is not None:
+                        job.update(status="done", result=result)
             except Exception as exc:  # noqa: BLE001
                 with self._lock:
-                    self._jobs[job_id].update(status="error", error=str(exc))
+                    job = self._jobs.get(job_id)
+                    if job is not None:
+                        job.update(status="error", error=str(exc))
             finally:
                 with self._lock:
-                    self._jobs[job_id]["finished"] = time.time()
+                    job = self._jobs.get(job_id)
+                    if job is not None:
+                        job["finished"] = time.time()
 
         threading.Thread(target=_worker, daemon=True).start()
         return job_id

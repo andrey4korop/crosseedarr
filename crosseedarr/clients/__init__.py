@@ -8,12 +8,9 @@ from .flood import FloodClient, FloodError
 from .freeboxdownload import FreeboxDownloadClient, FreeboxDownloadError
 from .hadouken import HadoukenClient, HadoukenError
 from .qbittorrent import (
-    CHECKING_STATES,
-    COMPLETE_STATES,
     QBittorrent,
     QBittorrentClient,
     QBittorrentError,
-    tracker_host,
 )
 from .rqbit import RQBitClient, RQBitError
 from .rtorrent import RTorrentClient, RTorrentError
@@ -36,12 +33,9 @@ __all__ = [
     "FreeboxDownloadError",
     "HadoukenClient",
     "HadoukenError",
-    "CHECKING_STATES",
-    "COMPLETE_STATES",
     "QBittorrent",
     "QBittorrentClient",
     "QBittorrentError",
-    "tracker_host",
     "RQBitClient",
     "RQBitError",
     "RTorrentClient",

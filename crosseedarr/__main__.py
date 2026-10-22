@@ -10,7 +10,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from . import core
+from . import __version__, core
 from .config import load_config
 from .logger import setup_logger
 
@@ -24,6 +24,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--config", default="config.yaml", help="шлях до config.yaml")
     parser.add_argument("--dry-run", action="store_true", help="лише логувати матчі, нічого не додавати")
+    parser.add_argument("--version", action="version", version=f"crosseedarr {__version__}")
     return parser.parse_args(argv)
 
 

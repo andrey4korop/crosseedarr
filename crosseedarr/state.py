@@ -50,6 +50,27 @@ def _row_to_dict(row) -> dict:
     return dict(zip(_COLUMNS, row))
 
 
+def _parse_ts(value: str | None) -> datetime | None:
+    """Розбирає ISO-таймстемп зі `mark()`; None — якщо формат невідомий."""
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def ts_ge(value: str | None, cutoff: str) -> bool:
+    """`value` не раніше за `cutoff`. Непарні формати вважаємо старими."""
+    ts = _parse_ts(value)
+    limit = _parse_ts(cutoff)
+    if ts is None or limit is None:
+        return False
+    if ts.tzinfo is None and limit.tzinfo is not None:
+        ts = ts.replace(tzinfo=limit.tzinfo)
+    return ts >= limit
+
+
 class State:
     def __init__(
         self,
@@ -101,11 +122,25 @@ class State:
             return None
         return _row_to_dict(row)
 
-    def is_done(self, source_hash: str, rule_id: str, retry_no_match: bool) -> bool:
+    def is_done(
+        self,
+        source_hash: str,
+        rule_id: str,
+        retry_no_match: bool,
+        no_match_cutoff: str | None = None,
+    ) -> bool:
+        """Чи джерело вже оброблено й не потребує повторного пошуку.
+
+        `no_match_cutoff` — ISO-таймстемп: записи `no_match`, новіші за нього,
+        не перешукуються (щоб не робити десятки марних запитів до Prowlarr
+        на кожному прогоні). Старіші — перешукуються, якщо `retry_no_match`.
+        """
         row = self.get(source_hash, rule_id)
         if not row:
             return False
         if row["status"] == "no_match" and retry_no_match:
+            if no_match_cutoff and ts_ge(row.get("ts"), no_match_cutoff):
+                return True
             return False
         return True
 
@@ -158,6 +193,23 @@ class State:
             )
         self.conn.commit()
         return cur.rowcount > 0
+
+    def delete_filtered(self, status: str | None = None, rule_id: str | None = None) -> int:
+        """Видаляє записи за фільтрами (напр. скинути всі `no_match` правила)."""
+        where: list[str] = []
+        params: list = []
+        if status:
+            where.append("status = ?")
+            params.append(status)
+        if rule_id:
+            where.append("rule_id = ?")
+            params.append(rule_id)
+        sql = "DELETE FROM processed"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        cur = self.conn.execute(sql, params)
+        self.conn.commit()
+        return cur.rowcount
 
     def counts(self) -> dict:
         rows = self.conn.execute(
