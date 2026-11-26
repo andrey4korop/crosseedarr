@@ -385,7 +385,7 @@ def build_clients(cfg: dict) -> tuple[object, Prowlarr]:
 
 
 def state_path(cfg: dict) -> str:
-    return cfg.get("state", {}).get("db_path", "./crosseedarr.db")
+    return (cfg.get("state") or {}).get("db_path") or "./crosseedarr.db"
 
 
 def run_sync(

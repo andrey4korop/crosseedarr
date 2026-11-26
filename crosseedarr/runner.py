@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sqlite3
 import threading
 import time
 import uuid
@@ -102,6 +103,54 @@ class RunManager:
                 self._state["eta"] = ""
 
 
+class _AutoSyncStore:
+    """Зберігає час останнього прогону в БД стану, щоб перезапуск web не
+    скидав відлік до наступної автосинхронізації."""
+
+    def __init__(self, db_path: str):
+        self.db_path = db_path
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, timeout=5)
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS autosync_meta "
+            "(key TEXT PRIMARY KEY, value TEXT)"
+        )
+        return conn
+
+    def get_last_run(self) -> float | None:
+        try:
+            conn = self._connect()
+            try:
+                row = conn.execute(
+                    "SELECT value FROM autosync_meta WHERE key = 'last_run'"
+                ).fetchone()
+            finally:
+                conn.close()
+            if not row or not row[0]:
+                return None
+            return float(row[0])
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            return None
+
+    def set_last_run(self, ts: float) -> None:
+        try:
+            conn = self._connect()
+            try:
+                conn.execute(
+                    "INSERT INTO autosync_meta(key, value) VALUES('last_run', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                    (str(float(ts)),),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except (OSError, sqlite3.Error, TypeError, ValueError):
+            # Планувальник має працювати і якщо БД тимчасово недоступна:
+            # у пам'яті час останнього прогону все одно оновлюється.
+            pass
+
+
 class AutoSync:
     """Планувальник автосинхронізації за інтервалом із config.yaml.
 
@@ -127,6 +176,10 @@ class AutoSync:
         self._last_run: float | None = None
         self._was_running = False
         self._logged_error = False
+        self._error: str | None = None
+        self._store: _AutoSyncStore | None = None
+        self._store_path: str | None = None
+        self._last_run_loaded = False
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
@@ -164,15 +217,48 @@ class AutoSync:
                 if not self._logged_error:
                     self.logger.exception("Автосинхронізація: помилка тіку: %s", exc)
                     self._logged_error = True
+            else:
+                # Після відновлення конфігу знову показуємо нові помилки.
+                self._logged_error = False
 
     def _tick_once(self) -> None:
         with self._tick_lock:
             self._run_tick()
 
+    def _store_for_cfg(self, cfg: dict) -> _AutoSyncStore:
+        db_path = core.state_path(cfg)
+        if self._store is None or self._store_path != db_path:
+            self._store = _AutoSyncStore(db_path)
+            self._store_path = db_path
+            self._last_run_loaded = False
+        return self._store
+
+    def _ensure_last_run(self, store: _AutoSyncStore) -> None:
+        if not self._last_run_loaded:
+            self._last_run = store.get_last_run()
+            self._last_run_loaded = True
+
+    def _remember_run(self, store: _AutoSyncStore, ts: float) -> None:
+        with self._lock:
+            self._last_run = ts
+        store.set_last_run(ts)
+
     def _run_tick(self) -> None:
+        try:
+            self._run_tick_inner()
+        except Exception as exc:  # noqa: BLE001
+            with self._lock:
+                self._error = str(exc)
+            raise
+        with self._lock:
+            self._error = None
+
+    def _run_tick_inner(self) -> None:
         # Читаємо без перевірки повноти: планувальнику достатньо runtime-полів,
         # а неповний конфіг не має ламати збереження налаштувань із веб-UI.
         cfg = load_config(self.config_path, validate=False)
+        store = self._store_for_cfg(cfg)
+        self._ensure_last_run(store)
         runtime = cfg.get("runtime") or {}
         enabled = bool(runtime.get("auto_sync"))
         hours = runtime.get("auto_sync_interval_hours")
@@ -183,24 +269,28 @@ class AutoSync:
         hours = max(AUTO_SYNC_MIN_INTERVAL_HOURS, hours)
         interval = hours * 3600
         now = time.time()
+        # Після перезапуску web відлік починається від останнього реального
+        # прогону, а не від часу старту процесу.
+        resumed_anchor = self._last_run if self._last_run is not None else now
 
         if self.runner.running:
             with self._lock:
                 self._interval = interval
                 if enabled and not self._enabled:
                     self._enabled = True
-                    self._anchor = now
+                    self._anchor = resumed_anchor
                 elif not enabled:
                     self._enabled = False
                     self._anchor = None
                 self._was_running = True
             return
 
+        just_finished = False
         with self._lock:
             self._interval = interval
             if enabled and not self._enabled:
                 self._enabled = True
-                self._anchor = now
+                self._anchor = resumed_anchor
             elif not enabled:
                 self._enabled = False
                 self._anchor = None
@@ -208,9 +298,13 @@ class AutoSync:
                 # Прогін щойно завершився — чекаємо повний інтервал.
                 self._was_running = False
                 self._anchor = now if self._enabled else None
-                return
+                just_finished = True
             anchor = self._anchor
             enabled = self._enabled
+
+        if just_finished:
+            self._remember_run(store, now)
+            return
 
         if enabled and anchor is not None and now - anchor >= interval:
             dry_run = bool(runtime.get("dry_run"))
@@ -218,7 +312,7 @@ class AutoSync:
                 started = time.time()
                 with self._lock:
                     self._anchor = started
-                    self._last_run = started
+                self._remember_run(store, started)
                 self.logger.info(
                     "Автосинхронізація: старт прогону (dry_run=%s, інтервал %d год)",
                     dry_run, hours,
@@ -239,6 +333,7 @@ class AutoSync:
                 "last_run": self._last_run,
                 "next_run": next_at,
                 "seconds_to_next": seconds_to_next,
+                "error": self._error,
             }
 
 

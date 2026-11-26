@@ -60,7 +60,9 @@ Cron (кожні 30 хв):
 Вбудована автосинхронізація: увімкніть `runtime.auto_sync: true` і задайте
 `runtime.auto_sync_interval_hours` (години, мінімум 1, типово 24). Поки запущено `web`,
 сервер сам періодично запускає прогони; інтервал і перемикач можна змінювати з
-веб-UI без перезапуску. Для одноразових запусків без веб-сервера — CLI або cron.
+веб-UI без перезапуску. Час останнього прогону зберігається в БД стану, тому
+перезапуск `web`/контейнера не скидає відлік до наступного запуску. Для одноразових
+запусків без веб-сервера — CLI або cron.
 
 ## Веб-інтерфейс
 
@@ -176,7 +178,7 @@ docker run --rm -v "$PWD/data:/data" \
 Опис для сторінки в Docker Hub — у [`DOCKERHUB.md`](DOCKERHUB.md);
 релізний скрипт (збірка + push + smoke-тест) — [`scripts/release-docker.sh`](scripts/release-docker.sh).
 
-Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.0` (потрібні `docker login` і builder
+Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.1` (потрібні `docker login` і builder
 `crosseedarr-builder`, створюється автоматично).
 
 Дрібниці:

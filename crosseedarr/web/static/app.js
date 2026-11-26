@@ -277,8 +277,9 @@ function renderAutoSync(auto) {
   sw.checked = enabled;
   const info = $("#run-auto-info");
   if (!info) return;
+  const err = auto && auto.error ? ` <span class="text-danger">${esc(auto.error)}</span>` : "";
   if (!enabled) {
-    info.innerHTML = `<i class="bi bi-arrow-repeat text-body-secondary"></i> ${esc(t("dash.autoOff"))}`;
+    info.innerHTML = `<i class="bi bi-arrow-repeat text-body-secondary"></i> ${esc(t("dash.autoOff"))}${err}`;
     return;
   }
   let text = t("dash.autoOn");
@@ -289,7 +290,7 @@ function renderAutoSync(auto) {
       ? t("dash.autoSoon")
       : t("dash.autoNext", { t: humanDuration(auto.seconds_to_next) });
   }
-  info.innerHTML = `<i class="bi bi-arrow-repeat text-success"></i> ${esc(text)}`;
+  info.innerHTML = `<i class="bi bi-arrow-repeat text-success"></i> ${esc(text)}${err}`;
 }
 
 function startRunPolling() {
