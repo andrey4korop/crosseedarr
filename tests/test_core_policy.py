@@ -123,6 +123,31 @@ class RunSyncRetryPolicyTest(unittest.TestCase):
         self.assertEqual(self.prowlarr.queries, [])
         self.assertEqual(stats["skipped"], 1)
 
+    def _mark_error(self, detail: str) -> None:
+        state = State(self.db)
+        state.mark(
+            "AAA", "Movie", "error", rule_id="r1", rule_name="A → B", detail=detail
+        )
+        state.close()
+
+    def test_search_error_is_retried_on_next_run(self):
+        self._mark_error("HTTP 400 для пошуку")
+        stats = self._run(_cfg(self.db, retry_search_errors=True))
+        self.assertEqual(len(self.prowlarr.queries), 1)
+        self.assertEqual(stats["no_match"], 1)
+
+    def test_search_error_can_be_kept_done(self):
+        self._mark_error("HTTP 400 для пошуку")
+        stats = self._run(_cfg(self.db, retry_search_errors=False))
+        self.assertEqual(self.prowlarr.queries, [])
+        self.assertEqual(stats["skipped"], 1)
+
+    def test_non_search_error_is_not_retried(self):
+        self._mark_error("check failed: stalled")
+        stats = self._run(_cfg(self.db, retry_search_errors=True))
+        self.assertEqual(self.prowlarr.queries, [])
+        self.assertEqual(stats["skipped"], 1)
+
     def test_added_source_is_not_searched(self):
         state = State(self.db)
         state.mark("AAA", "Movie", "added", rule_id="r1", rule_name="A → B")

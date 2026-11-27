@@ -62,6 +62,19 @@ class StateTest(unittest.TestCase):
             self.assertTrue(self.state.is_done("AAA", "r1", True))
             self.assertTrue(self.state.is_done("AAA", "r1", False))
 
+    def test_search_error_is_retried_when_enabled(self):
+        self.state.mark(
+            "AAA", "Movie", "error", rule_id="r1", detail="HTTP 400 для пошуку"
+        )
+        self.assertFalse(self.state.is_done("AAA", "r1", True, None, True))
+        self.assertTrue(self.state.is_done("AAA", "r1", True, None, False))
+
+    def test_other_error_is_done_even_when_retry_enabled(self):
+        self.state.mark(
+            "AAA", "Movie", "error", rule_id="r1", detail="check failed: stalled"
+        )
+        self.assertTrue(self.state.is_done("AAA", "r1", True, None, True))
+
     def test_retry_disabled_marks_no_match_done(self):
         self.state.mark("AAA", "Movie", "no_match", rule_id="r1")
         self.assertTrue(self.state.is_done("AAA", "r1", False))

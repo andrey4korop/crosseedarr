@@ -675,6 +675,7 @@ const settingsSchema = {
     { key: "db_path", label: "field.dbPath", type: "text", col: 8 },
     { key: "retry_no_match", label: "field.retryNoMatch", type: "bool", col: 4 },
     { key: "no_match_retry_days", label: "field.noMatchRetryDays", type: "int", col: 4 },
+    { key: "retry_search_errors", label: "field.retrySearchErrors", type: "bool", col: 4 },
   ],
   web: [
     { key: "host", label: "field.host", type: "text", col: 4 },

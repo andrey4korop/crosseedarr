@@ -73,6 +73,7 @@ state:
   db_path: "./crosseedarr.db"
   retry_no_match: true                   # повторювати пошук для тих, де матчу не знайшли
   no_match_retry_days: 0                 # не перешукувати «без матчу» раніше ніж через N днів (0 = без затримки)
+  retry_search_errors: true              # повторювати тимчасові помилки пошуку Prowlarr (HTTP 400/429/5xx)
 
 runtime:
   dry_run: false                         # true = лише логувати матчі, не додавати

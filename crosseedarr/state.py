@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from datetime import datetime, timezone
 
@@ -44,6 +45,18 @@ _SELECT = (
 )
 
 _STATUSES = ("added", "matched", "no_match", "error", "skipped")
+
+# Prowlarr повертає 400/429/5xx, коли індексер тимчасово збоїть або лімітує.
+# Такі помилки не є ознакою того, що матчу немає — їх варто перевірити ще раз.
+_SEARCH_ERROR_RE = re.compile(
+    r"(?:HTTP\s+(?:400|408|429|5\d\d)\s+для\s+пошуку|помилка\s+пошуку)",
+    re.IGNORECASE,
+)
+
+
+def is_search_error(detail: str | None) -> bool:
+    """Чи є `detail` тимчасовою помилкою пошуку Prowlarr."""
+    return bool(detail and _SEARCH_ERROR_RE.search(detail))
 
 
 def _row_to_dict(row) -> dict:
@@ -128,12 +141,16 @@ class State:
         rule_id: str,
         retry_no_match: bool,
         no_match_cutoff: str | None = None,
+        retry_search_errors: bool = False,
     ) -> bool:
         """Чи джерело вже оброблено й не потребує повторного пошуку.
 
         `no_match_cutoff` — ISO-таймстемп: записи `no_match`, новіші за нього,
         не перешукуються (щоб не робити десятки марних запитів до Prowlarr
         на кожному прогоні). Старіші — перешукуються, якщо `retry_no_match`.
+
+        Тимчасові помилки пошуку Prowlarr (HTTP 400/429/5xx) повторюються на
+        наступному прогоні, якщо `retry_search_errors`.
         """
         row = self.get(source_hash, rule_id)
         if not row:
@@ -141,6 +158,12 @@ class State:
         if row["status"] == "no_match" and retry_no_match:
             if no_match_cutoff and ts_ge(row.get("ts"), no_match_cutoff):
                 return True
+            return False
+        if (
+            row["status"] == "error"
+            and retry_search_errors
+            and is_search_error(row.get("detail"))
+        ):
             return False
         return True
 

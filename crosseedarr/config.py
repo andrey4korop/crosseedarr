@@ -31,7 +31,9 @@ EDITABLE: dict[str, list[str]] = {
         "compare_sizes", "ignore_root_folder",
         "size_tolerance_bytes", "size_probe_tolerance_bytes",
     ],
-    "state": ["db_path", "retry_no_match", "no_match_retry_days"],
+    "state": [
+        "db_path", "retry_no_match", "no_match_retry_days", "retry_search_errors",
+    ],
     "runtime": [
         "dry_run", "recheck_timeout_sec", "register_timeout_sec",
         "remove_on_failed_check", "log_file",

@@ -179,7 +179,7 @@ docker run --rm -v "$PWD/data:/data" \
 Опис для сторінки в Docker Hub — у [`DOCKERHUB.md`](DOCKERHUB.md);
 релізний скрипт (збірка + push + smoke-тест) — [`scripts/release-docker.sh`](scripts/release-docker.sh).
 
-Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.3` (потрібні `docker login` і builder
+Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.4` (потрібні `docker login` і builder
 `crosseedarr-builder`, створюється автоматично).
 
 Дрібниці:
@@ -284,6 +284,7 @@ rules:
 | `matching.size_probe_tolerance_bytes` | якщо Prowlarr показує розмір з такою похибкою (типово 64 MiB), завантажуємо `.torrent` і звіряємо реальні файли; фінальна звірка завжди точна |
 | `state.db_path`, `state.retry_no_match` | база стану та повтори пошуку |
 | `state.no_match_retry_days` | не перешукувати «без матчу» раніше ніж через N днів (0 = перешукувати на кожному прогоні) |
+| `state.retry_search_errors` | повторювати на наступному прогоні тимчасові помилки пошуку Prowlarr (`HTTP 400/429/5xx для пошуку`); інші `error` лишаються фінальними |
 | `runtime.dry_run`, `runtime.recheck_timeout_sec`, `runtime.register_timeout_sec`, `runtime.remove_on_failed_check`, `runtime.log_file`, `runtime.auto_sync`, `runtime.auto_sync_interval_hours` | параметри запуску |
 | `web.host` / `web.port` / `web.username` / `web.password` | веб-інтерфейс |
 

@@ -11,7 +11,7 @@ from . import matcher
 from . import torrent as torrent_lib
 from .client_factory import create_client
 from .prowlarr import Prowlarr, ProwlarrError, core_query
-from .state import State
+from .state import State, is_search_error
 from .torrent_client import tracker_host
 
 ProgressCallback = Callable[[int, int, str, str, dict], None]
@@ -371,6 +371,7 @@ def build_context(cfg: dict, dry_run: bool = False) -> SimpleNamespace:
         remove_on_failed_check=bool(rt_cfg.get("remove_on_failed_check", True)),
         retry_no_match=bool(st_cfg.get("retry_no_match", True)),
         no_match_retry_days=max(0, int(st_cfg.get("no_match_retry_days", 0) or 0)),
+        retry_search_errors=bool(st_cfg.get("retry_search_errors", True)),
         dry_run=dry_run,
     )
 
@@ -471,7 +472,10 @@ def run_sync(
                 if progress_cb:
                     progress_cb(index, total, source_name, eta, stats)
                 row = state.get(source_hash, ctx.rule_id)
-                if state.is_done(source_hash, ctx.rule_id, base.retry_no_match, cutoff):
+                if state.is_done(
+                    source_hash, ctx.rule_id, base.retry_no_match, cutoff,
+                    base.retry_search_errors,
+                ):
                     stats["skipped"] += 1
                     if (row or {}).get("status") == "no_match":
                         logger.info(
@@ -483,6 +487,11 @@ def run_sync(
                             "[%d/%d] пропущено (уже оброблено) | залишилось ~%s", index, total, eta
                         )
                     continue
+                if (row or {}).get("status") == "error" and is_search_error(row.get("detail")):
+                    logger.info(
+                        "[%d/%d] повторюю після помилки пошуку (%s) | залишилось ~%s",
+                        index, total, row.get("detail"), eta,
+                    )
                 try:
                     stats[
                         process_one(
