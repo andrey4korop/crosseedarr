@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 
 from . import core
 from .config import (
@@ -125,12 +126,20 @@ class _AutoSyncStore:
                 row = conn.execute(
                     "SELECT value FROM autosync_meta WHERE key = 'last_run'"
                 ).fetchone()
+                if row and row[0]:
+                    return float(row[0])
+                # Міграція з версій без autosync_meta: останній реальний
+                # прогін можна оцінити за останнім записом у стані.
+                row = conn.execute("SELECT MAX(ts) FROM processed").fetchone()
             finally:
                 conn.close()
             if not row or not row[0]:
                 return None
-            return float(row[0])
-        except (OSError, sqlite3.Error, TypeError, ValueError):
+            ts = datetime.fromisoformat(str(row[0]))
+            if ts.tzinfo is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            return ts.timestamp()
+        except (OSError, sqlite3.Error, TypeError, ValueError, OverflowError):
             return None
 
     def set_last_run(self, ts: float) -> None:
@@ -271,7 +280,7 @@ class AutoSync:
         now = time.time()
         # Після перезапуску web відлік починається від останнього реального
         # прогону, а не від часу старту процесу.
-        resumed_anchor = self._last_run if self._last_run is not None else now
+        resumed_anchor = min(self._last_run, now) if self._last_run is not None else now
 
         if self.runner.running:
             with self._lock:

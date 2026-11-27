@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Реліз Docker-образа crosseedarr у Docker Hub.
 #
-#   ./scripts/release-docker.sh 0.1.1
+#   ./scripts/release-docker.sh 0.1.2
 #
 # Кроки: зібрати мультиархітектурний образ (linux/amd64 + linux/arm64),
 # прогнати smoke-тест і запушити в Docker Hub.
@@ -21,7 +21,7 @@ REPO="${HUB_USER}/${IMAGE_NAME}"
 cd "$(dirname "$0")/.."
 
 if [ -z "$VERSION" ]; then
-    echo "usage: $0 <version>   (напр. 0.1.1)" >&2
+    echo "usage: $0 <version>   (напр. 0.1.2)" >&2
     exit 2
 fi
 

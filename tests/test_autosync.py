@@ -2,8 +2,10 @@
 
 import os
 import shutil
+import sqlite3
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest import mock
 
 import yaml
@@ -88,6 +90,26 @@ class AutoSyncTest(unittest.TestCase):
         self.now[0] = next_at
         scheduler2.refresh()
         self.assertEqual(len(runner2.starts), 1)
+
+    def test_migrates_last_run_from_state_timestamps(self):
+        conn = sqlite3.connect(self.db_path)
+        conn.execute(
+            "CREATE TABLE processed (source_hash TEXT, rule_id TEXT, ts TEXT)"
+        )
+        old_ts = datetime.fromtimestamp(self.now[0], timezone.utc) - timedelta(days=3)
+        conn.execute(
+            "INSERT INTO processed VALUES ('AAA', 'r1', ?)",
+            (old_ts.isoformat(timespec="seconds"),),
+        )
+        conn.commit()
+        conn.close()
+
+        runner, scheduler = self.sync()
+        scheduler.refresh()
+        # Після оновлення зі старої версії прогін має стартувати одразу,
+        # а не чекати ще повний інтервал від часу запуску процесу.
+        self.assertEqual(len(runner.starts), 1)
+        self.assertEqual(runner.starts[0][0], self.now[0])
 
     def test_disabled_config_does_not_start(self):
         self.write_config(auto_sync=False)

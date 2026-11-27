@@ -1,6 +1,6 @@
 FROM python:3.12-slim-bookworm
 
-ARG VERSION=0.1.1
+ARG VERSION=0.1.2
 
 LABEL org.opencontainers.image.title="crosseedarr" \
       org.opencontainers.image.description="Крос-сід торрентів між приватними трекерами: Prowlarr + qBittorrent" \
