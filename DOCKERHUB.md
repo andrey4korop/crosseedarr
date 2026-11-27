@@ -106,7 +106,7 @@ docker run --rm -v "$PWD/data:/data" andrey4korop/crosseedarr:latest \
 | Тег | Що це |
 |---|---|
 | `latest` | останній реліз із гілки `main` |
-| `0.1.2` | конкретний реліз (семвер) |
+| `0.1.3` | конкретний реліз (семвер) |
 
 Архітектури: `linux/amd64`, `linux/arm64` (NAS на ARM).
 
@@ -139,7 +139,7 @@ docker run --rm -v "$PWD/data:/data" andrey4korop/crosseedarr:latest \
 
 ```bash
 docker login                                   # токен Hub з правом write
-./scripts/release-docker.sh 0.1.2             # тести → збірка amd64+arm64 → push → smoke-тест
+./scripts/release-docker.sh 0.1.3             # тести → збірка amd64+arm64 → push → smoke-тест
 ```
 
 Скрипт створює builder `crosseedarr-builder` (driver `docker-container`), якщо його ще немає.
@@ -149,7 +149,7 @@ docker login                                   # токен Hub з правом 
 
 ```bash
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t andrey4korop/crosseedarr:0.1.2 \
+  -t andrey4korop/crosseedarr:0.1.3 \
   -t andrey4korop/crosseedarr:latest --push .
 ```
 

@@ -179,7 +179,7 @@ docker run --rm -v "$PWD/data:/data" \
 Опис для сторінки в Docker Hub — у [`DOCKERHUB.md`](DOCKERHUB.md);
 релізний скрипт (збірка + push + smoke-тест) — [`scripts/release-docker.sh`](scripts/release-docker.sh).
 
-Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.2` (потрібні `docker login` і builder
+Реліз на Docker Hub: `./scripts/release-docker.sh 0.1.3` (потрібні `docker login` і builder
 `crosseedarr-builder`, створюється автоматично).
 
 Дрібниці:
@@ -279,7 +279,9 @@ rules:
 | `rules[]` | список напрямків крос-сіду: `id`, `name`, `enabled`, `source_tracker_host` або `source_category`, `target_indexer_ids`, `target_categories`, `target_category`, `target_tag` |
 | `prowlarr.url`, `prowlarr.api_key` | підключення Prowlarr |
 | `prowlarr.request_delay` / `search_retries` | пауза між запитами / спроби при HTTP 400/429/5xx |
-| `matching.ignore_root_folder`, `matching.compare_sizes`, `matching.size_tolerance_bytes` | правила звірки файлів |
+| `matching.ignore_root_folder`, `matching.compare_sizes` | правила звірки файлів |
+| `matching.size_tolerance_bytes` | допуск до розміру з Prowlarr: якщо різниця менша — метадані вважаються точними |
+| `matching.size_probe_tolerance_bytes` | якщо Prowlarr показує розмір з такою похибкою (типово 64 MiB), завантажуємо `.torrent` і звіряємо реальні файли; фінальна звірка завжди точна |
 | `state.db_path`, `state.retry_no_match` | база стану та повтори пошуку |
 | `state.no_match_retry_days` | не перешукувати «без матчу» раніше ніж через N днів (0 = перешукувати на кожному прогоні) |
 | `runtime.dry_run`, `runtime.recheck_timeout_sec`, `runtime.register_timeout_sec`, `runtime.remove_on_failed_check`, `runtime.log_file`, `runtime.auto_sync`, `runtime.auto_sync_interval_hours` | параметри запуску |

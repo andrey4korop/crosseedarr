@@ -27,7 +27,10 @@ EDITABLE: dict[str, list[str]] = {
     "prowlarr": [
         "url", "api_key", "search_limit", "request_delay", "search_retries",
     ],
-    "matching": ["compare_sizes", "ignore_root_folder", "size_tolerance_bytes"],
+    "matching": [
+        "compare_sizes", "ignore_root_folder",
+        "size_tolerance_bytes", "size_probe_tolerance_bytes",
+    ],
     "state": ["db_path", "retry_no_match", "no_match_retry_days"],
     "runtime": [
         "dry_run", "recheck_timeout_sec", "register_timeout_sec",

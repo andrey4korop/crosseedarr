@@ -660,6 +660,7 @@ const settingsSchema = {
     { key: "compare_sizes", label: "field.compareSizes", type: "bool", col: 6 },
     { key: "ignore_root_folder", label: "field.ignoreRootFolder", type: "bool", col: 6 },
     { key: "size_tolerance_bytes", label: "field.sizeTolerance", type: "int", col: 6 },
+    { key: "size_probe_tolerance_bytes", label: "field.sizeProbeTolerance", type: "int", col: 6 },
   ],
   runtime: [
     { key: "dry_run", label: "field.dryRun", type: "bool", col: 6 },

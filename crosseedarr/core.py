@@ -16,6 +16,11 @@ from .torrent_client import tracker_host
 
 ProgressCallback = Callable[[int, int, str, str, dict], None]
 
+# Наскільки розмір із Prowlarr може відрізнятися від джерела, щоб ми ще
+# завантажили .torrent і звірили реальні файли. Фінальну звірку робить
+# matcher.files_equal, тому цей допуск лише вирішує, чи варто качати метадані.
+DEFAULT_SIZE_PROBE_TOLERANCE_BYTES = 64 * 1024 * 1024
+
 
 def select_sources(client, ctx: SimpleNamespace, logger, hosts_cache: dict | None = None) -> list[dict]:
     if hosts_cache is None:
@@ -190,8 +195,22 @@ def try_release(
     source_name = torrent.get("name", "")
     title = release.get("title", "?")
     size = release.get("size")
-    if isinstance(size, (int, float)) and abs(int(size) - total_bytes) > ctx.size_tolerance:
-        return None
+    if isinstance(size, (int, float)):
+        delta = abs(int(size) - total_bytes)
+        exact_tolerance = getattr(
+            ctx, "size_tolerance_bytes", getattr(ctx, "size_tolerance", 0)
+        )
+        probe_tolerance = max(
+            exact_tolerance,
+            getattr(ctx, "size_probe_tolerance_bytes", DEFAULT_SIZE_PROBE_TOLERANCE_BYTES),
+        )
+        if delta > probe_tolerance:
+            return None
+        if delta > exact_tolerance:
+            logger.info(
+                "  ~ розмір із Prowlarr відрізняється на %d байт — перевіряю файли .torrent",
+                delta,
+            )
 
     link = prowlarr.download_link_of(release)
     if not link:
@@ -343,7 +362,10 @@ def build_context(cfg: dict, dry_run: bool = False) -> SimpleNamespace:
         search_limit=int(pr_cfg.get("search_limit", 100)),
         compare_sizes=bool(m_cfg.get("compare_sizes", True)),
         ignore_root=bool(m_cfg.get("ignore_root_folder", True)),
-        size_tolerance=int(m_cfg.get("size_tolerance_bytes", 0)),
+        size_tolerance_bytes=int(m_cfg.get("size_tolerance_bytes", 0)),
+        size_probe_tolerance_bytes=int(
+            m_cfg.get("size_probe_tolerance_bytes", DEFAULT_SIZE_PROBE_TOLERANCE_BYTES)
+        ),
         recheck_timeout=int(rt_cfg.get("recheck_timeout_sec", 1800)),
         register_timeout=int(rt_cfg.get("register_timeout_sec", 30)),
         remove_on_failed_check=bool(rt_cfg.get("remove_on_failed_check", True)),
